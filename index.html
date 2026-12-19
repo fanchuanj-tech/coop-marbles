@@ -1,0 +1,1592 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>双人弹珠 · 在线合作</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #05070f;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+    color: #e8f1ff;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    touch-action: none;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #101a33 0%, #05070f 70%);
+    touch-action: none;
+  }
+  canvas {
+    display: block; border-radius: 14px;
+    box-shadow: 0 0 60px rgba(60,140,255,.18), 0 0 0 1px rgba(90,140,220,.18);
+    touch-action: none;
+  }
+
+  .ui {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(4,7,15,.8);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    z-index: 10; padding: 16px; transition: opacity .25s;
+  }
+  .ui.hidden { opacity: 0; pointer-events: none; }
+
+  .card {
+    width: min(680px, 94vw); max-height: 92vh; overflow-y: auto;
+    background: linear-gradient(180deg, #131c33 0%, #0d1424 100%);
+    border: 1px solid rgba(90,140,220,.28);
+    border-radius: 20px; padding: 30px 28px 26px;
+    text-align: center;
+    box-shadow: 0 24px 70px rgba(0,0,0,.6);
+    animation: pop .3s cubic-bezier(.2,.9,.3,1.2);
+  }
+  @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .card h1 {
+    font-size: 30px; letter-spacing: 2px; margin-bottom: 10px;
+    background: linear-gradient(90deg, #3fe0ff, #ff7ad9);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .card h2 { font-size: 24px; margin-bottom: 10px; letter-spacing: 1px; }
+  .card p.sub { color: #8ea3c9; font-size: 14px; line-height: 1.7; margin-bottom: 18px; }
+
+  .keys { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
+  .keyrow {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: #9fb4d8;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(120,160,230,.16);
+    padding: 8px 14px; border-radius: 10px;
+  }
+  .keyrow b { color: #dce9ff; letter-spacing: 1px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+  .dot.p1 { background: #3fe0ff; box-shadow: 0 0 10px #3fe0ff; }
+  .dot.p2 { background: #ff7ad9; box-shadow: 0 0 10px #ff7ad9; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px; margin-top: 6px; }
+  .lvbtn {
+    position: relative; padding: 14px 8px 12px; border-radius: 14px;
+    border: 1px solid rgba(120,170,255,.28);
+    background: linear-gradient(180deg, #1b2744, #141d33);
+    color: #cfe0ff; cursor: pointer; font-family: inherit;
+    transition: transform .12s, border-color .12s, box-shadow .12s;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    min-height: 68px;
+  }
+  .lvbtn:hover:not(.locked) {
+    transform: translateY(-3px);
+    border-color: rgba(120,200,255,.75);
+    box-shadow: 0 8px 24px rgba(60,140,255,.28);
+  }
+  .lvbtn .num { font-size: 20px; font-weight: 800; color: #7fd4ff; }
+  .lvbtn .nm { font-size: 11px; color: #8ea3c9; }
+  .lvbtn .tick { position: absolute; top: 6px; right: 8px; font-size: 11px; color: #4ade80; }
+  .lvbtn.locked { cursor: not-allowed; opacity: .38; border-style: dashed; }
+  .lvbtn.locked::after { content: "🔒"; position: absolute; top: 6px; right: 8px; font-size: 11px; }
+
+  .actions { display: flex; gap: 12px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+  .btn {
+    padding: 13px 30px; border-radius: 12px; border: none; cursor: pointer;
+    font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 1px;
+    transition: transform .12s, box-shadow .12s, filter .12s;
+    min-height: 46px; -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn.primary {
+    background: linear-gradient(135deg, #3fe0ff, #5a7dff);
+    color: #06131f; box-shadow: 0 8px 26px rgba(63,224,255,.35);
+  }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.ghost {
+    background: rgba(255,255,255,.06); color: #b9cdea;
+    border: 1px solid rgba(120,160,230,.28);
+  }
+  .btn.ghost:hover { background: rgba(255,255,255,.11); }
+  .btn.online {
+    background: linear-gradient(135deg, #7c5cff, #b45cff);
+    color: #fff; box-shadow: 0 8px 26px rgba(140,90,255,.4);
+  }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .bigbadge { font-size: 46px; margin-bottom: 6px; }
+  .stat { color: #8ea3c9; font-size: 13px; margin-top: 8px; }
+
+  /* 房间码 / 匹配状态 */
+  .roomcode {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 34px; font-weight: 800; letter-spacing: 8px;
+    color: #7fd4ff; text-shadow: 0 0 22px rgba(63,224,255,.55);
+    margin: 10px 0; padding: 14px;
+    background: rgba(63,224,255,.08);
+    border: 1px dashed rgba(63,224,255,.4);
+    border-radius: 14px;
+    user-select: all;
+  }
+  .status-box {
+    padding: 16px; border-radius: 14px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(120,160,230,.2);
+    margin: 14px 0;
+    color: #b9cdea; font-size: 14px; line-height: 1.6;
+  }
+  .status-box .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid rgba(120,200,255,.25);
+    border-top-color: #7fd4ff;
+    border-radius: 50%; margin-right: 8px;
+    animation: spin .9s linear infinite;
+    vertical-align: -2px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .code-input {
+    width: 100%; padding: 14px 16px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 22px; letter-spacing: 6px; text-align: center;
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(120,170,255,.3);
+    border-radius: 12px; color: #dce9ff;
+    outline: none; text-transform: uppercase;
+    margin: 10px 0;
+  }
+  .code-input:focus { border-color: rgba(120,200,255,.8); box-shadow: 0 0 18px rgba(63,224,255,.25); }
+
+  .online-hint {
+    font-size: 12px; color: #6b7f9e; margin-top: 10px; line-height: 1.6;
+  }
+
+  /* 游戏内 HUD */
+  #hud {
+    position: fixed; top: 10px; right: 12px; z-index: 5;
+    display: flex; gap: 8px;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  #hud.hidden { display: none; }
+  #hud button {
+    padding: 9px 14px; border-radius: 11px;
+    border: 1px solid rgba(120,170,255,.32);
+    background: rgba(14,22,40,.82);
+    color: #cfe0ff; font-family: inherit; font-size: 13px; font-weight: 700;
+    cursor: pointer; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    -webkit-tap-highlight-color: transparent; min-height: 40px;
+  }
+  #hud button:active { background: rgba(40,70,120,.9); }
+
+  /* 右上角网络状态 */
+  #netBadge {
+    position: fixed; top: 10px; left: 12px; z-index: 5;
+    display: none; align-items: center; gap: 7px;
+    padding: 8px 14px; border-radius: 11px;
+    background: rgba(14,22,40,.82);
+    border: 1px solid rgba(120,170,255,.32);
+    font-size: 12px; font-weight: 700; color: #cfe0ff;
+    backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    padding-top: max(8px, env(safe-area-inset-top, 8px));
+  }
+  #netBadge.show { display: flex; }
+  #netBadge .led {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #4ade80; box-shadow: 0 0 8px #4ade80;
+  }
+  #netBadge.bad .led { background: #ff5d8f; box-shadow: 0 0 8px #ff5d8f; }
+
+  /* 竖屏提示 */
+  #rotateTip {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px; background: rgba(4,7,15,.94);
+    color: #cfe0ff; font-size: 16px; letter-spacing: 1px;
+    text-align: center; padding: 24px; touch-action: none;
+  }
+  #rotateTip.hidden { display: none; }
+  #rotateTip .icon { font-size: 44px; animation: rot 1.8s ease-in-out infinite; }
+  @keyframes rot {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-90deg); }
+  }
+  #rotateTip .tip { color: #8ea3c9; font-size: 13px; line-height: 1.7; max-width: 300px; }
+
+  @media (max-width: 520px) {
+    .card { padding: 22px 16px 20px; border-radius: 16px; }
+    .card h1 { font-size: 24px; }
+    .card h2 { font-size: 20px; }
+    .grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 9px; }
+    .lvbtn { padding: 12px 6px 10px; }
+    .btn { padding: 13px 22px; font-size: 14px; }
+    .keyrow { font-size: 12px; padding: 7px 11px; }
+    .roomcode { font-size: 28px; letter-spacing: 6px; }
+  }
+  @media (max-height: 460px) {
+    .card { padding: 16px 18px 14px; }
+    .card h1 { font-size: 21px; margin-bottom: 6px; }
+    .card h2 { font-size: 18px; }
+    .card p.sub { font-size: 12px; margin-bottom: 10px; }
+    .keys { margin-bottom: 10px; gap: 8px; }
+    .lvbtn { min-height: 54px; padding: 9px 6px 8px; }
+    .btn { min-height: 40px; padding: 10px 22px; }
+    .actions { margin-top: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="game"></canvas>
+</div>
+
+<div id="netBadge"><span class="led"></span><span id="netBadgeText">在线</span></div>
+
+<div id="hud" class="hidden">
+  <button id="hudReset">↻ 重来</button>
+  <button id="hudMenu">☰ 菜单</button>
+</div>
+
+<div id="rotateTip" class="hidden">
+  <div class="icon">📱</div>
+  <div>请将手机横过来</div>
+  <div class="tip">横屏后画面更大，操作会更舒服。</div>
+  <button class="btn ghost" id="rotateContinue">仍然继续</button>
+</div>
+
+<div class="ui hidden" id="ui">
+  <div class="card" id="card"></div>
+</div>
+
+<!-- PeerJS：P2P 联机核心库 -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<script>
+/* =========================================================
+   基础设置
+   ========================================================= */
+const W = 960, H = 640;
+const R = 15;
+const ACCEL = 2000;
+const DAMP = 0.88;
+const MAXSPEED = 300;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = W;
+canvas.height = H;
+
+const uiEl = document.getElementById('ui');
+const cardEl = document.getElementById('card');
+const hudEl = document.getElementById('hud');
+const rotateTipEl = document.getElementById('rotateTip');
+const netBadge = document.getElementById('netBadge');
+const netBadgeText = document.getElementById('netBadgeText');
+
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+function resize() {
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H) * 0.97;
+  canvas.style.width  = (W * s) + 'px';
+  canvas.style.height = (H * s) + 'px';
+  updateRotateTip();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+/* =========================================================
+   关卡数据
+   ========================================================= */
+const LEVELS = [
+  {
+    name: '第 1 关 · 初次合作', short: '初次合作',
+    p1: { x: 110, y: 540 }, p2: { x: 110, y: 120 },
+    walls: [
+      { x: 420, y: 0, w: 30, h: 80 },
+      { x: 420, y: 230, w: 30, h: 190 },
+      { x: 420, y: 570, w: 30, h: 70 },
+    ],
+    doors: [
+      { x: 420, y: 80, w: 30, h: 150, id: 'A' },
+      { x: 420, y: 420, w: 30, h: 150, id: 'B' },
+    ],
+    buttons: [
+      { x: 230, y: 220, w: 78, h: 78, id: 'A' },
+      { x: 610, y: 290, w: 78, h: 78, id: 'B' },
+    ],
+    exit: { x: 800, y: 400, w: 130, h: 150 },
+  },
+  {
+    name: '第 2 关 · 上下夹击', short: '上下夹击',
+    p1: { x: 200, y: 80 }, p2: { x: 850, y: 80 },
+    walls: [
+      { x: 0, y: 300, w: 280, h: 30 },
+      { x: 430, y: 300, w: 100, h: 30 },
+      { x: 680, y: 300, w: 280, h: 30 },
+    ],
+    doors: [
+      { x: 280, y: 300, w: 150, h: 30, id: 'A' },
+      { x: 530, y: 300, w: 150, h: 30, id: 'B' },
+    ],
+    buttons: [
+      { x: 110, y: 190, w: 78, h: 78, id: 'A' },
+      { x: 660, y: 480, w: 78, h: 78, id: 'B' },
+    ],
+    exit: { x: 780, y: 380, w: 140, h: 130 },
+  },
+  {
+    name: '第 3 关 · 三重接力', short: '三重接力',
+    p1: { x: 110, y: 540 }, p2: { x: 110, y: 100 },
+    walls: [
+      { x: 300, y: 0, w: 30, h: 100 },
+      { x: 300, y: 240, w: 30, h: 160 },
+      { x: 300, y: 540, w: 30, h: 100 },
+      { x: 640, y: 0, w: 30, h: 100 },
+      { x: 640, y: 240, w: 30, h: 160 },
+      { x: 640, y: 540, w: 30, h: 100 },
+    ],
+    doors: [
+      { x: 300, y: 100, w: 30, h: 140, id: 'A' },
+      { x: 300, y: 400, w: 30, h: 140, id: 'B' },
+      { x: 640, y: 100, w: 30, h: 140, id: 'C' },
+      { x: 640, y: 400, w: 30, h: 140, id: 'D' },
+    ],
+    buttons: [
+      { x: 110, y: 300, w: 78, h: 78, id: 'A' },
+      { x: 400, y: 420, w: 78, h: 78, id: 'B' },
+      { x: 520, y: 130, w: 78, h: 78, id: 'C' },
+      { x: 760, y: 420, w: 78, h: 78, id: 'D' },
+    ],
+    exit: { x: 820, y: 90, w: 120, h: 120 },
+  },
+  {
+    name: '第 4 关 · 双线并进', short: '双线并进',
+    p1: { x: 80, y: 100 }, p2: { x: 860, y: 100 },
+    walls: [
+      { x: 0, y: 210, w: 150, h: 30 },
+      { x: 310, y: 210, w: 120, h: 30 },
+      { x: 590, y: 210, w: 370, h: 30 },
+      { x: 0, y: 430, w: 150, h: 30 },
+      { x: 310, y: 430, w: 120, h: 30 },
+      { x: 590, y: 430, w: 370, h: 30 },
+    ],
+    doors: [
+      { x: 150, y: 210, w: 160, h: 30, id: 'A' },
+      { x: 430, y: 210, w: 160, h: 30, id: 'B' },
+      { x: 150, y: 430, w: 160, h: 30, id: 'C' },
+      { x: 430, y: 430, w: 160, h: 30, id: 'D' },
+    ],
+    buttons: [
+      { x: 100, y: 60, w: 78, h: 78, id: 'A' },
+      { x: 700, y: 330, w: 78, h: 78, id: 'B' },
+      { x: 200, y: 330, w: 78, h: 78, id: 'C' },
+      { x: 700, y: 530, w: 78, h: 78, id: 'D' },
+    ],
+    exit: { x: 820, y: 520, w: 120, h: 110 },
+  },
+];
+
+/* =========================================================
+   存档
+   ========================================================= */
+const SAVE_KEY = 'coopMarbles.save.v2';
+let progress = { unlocked: 1, cleared: [], current: 0 };
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (typeof d.unlocked === 'number') progress.unlocked = d.unlocked;
+      if (Array.isArray(d.cleared)) progress.cleared = d.cleared;
+      if (typeof d.current === 'number') progress.current = d.current;
+    }
+  } catch (e) {}
+  progress.unlocked = Math.max(1, Math.min(LEVELS.length, progress.unlocked));
+  progress.current = Math.max(0, Math.min(LEVELS.length - 1, progress.current));
+}
+function saveProgress() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (e) {}
+}
+
+/* =========================================================
+   游戏状态
+   ========================================================= */
+const KEYMAP_P1 = { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS' };
+const KEYMAP_P2 = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' };
+
+const keys = Object.create(null);
+let state = 'menu';
+let levelIndex = 0;
+let players = [];
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'KeyR' && state === 'playing') startLevel(levelIndex, true);
+  if (e.code === 'Escape' && state === 'playing') showMenu();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
+  resetJoy(0); resetJoy(1);
+});
+
+/* =========================================================
+   网络层（PeerJS）
+   ========================================================= */
+const POOL_IDS = [
+  'coopm-pool-2025-a', 'coopm-pool-2025-b', 'coopm-pool-2025-c',
+  'coopm-pool-2025-d', 'coopm-pool-2025-e', 'coopm-pool-2025-f'
+];
+const ROOM_PREFIX = 'coopm-room-';
+
+let peer = null;
+let conn = null;
+let netMode = 'local';      // 'local' | 'host' | 'client'
+let netInput = { x: 0, y: 0 };  // 对方发来的输入
+let netConnected = false;
+let netFrame = 0;
+let syncTimer = null;
+
+function setNetBadge(text, bad) {
+  if (!text) { netBadge.classList.remove('show'); return; }
+  netBadge.classList.add('show');
+  netBadge.classList.toggle('bad', !!bad);
+  netBadgeText.textContent = text;
+}
+
+function createPeer(id) {
+  return new Promise((resolve, reject) => {
+    if (typeof Peer === 'undefined') {
+      reject(new Error('联机库加载失败'));
+      return;
+    }
+    let p;
+    try {
+      p = id ? new Peer(id) : new Peer();
+    } catch (e) { reject(e); return; }
+
+    const timer = setTimeout(() => {
+      try { p.destroy(); } catch (e) {}
+      reject(new Error('连接超时'));
+    }, 9000);
+
+    p.on('open', () => { clearTimeout(timer); resolve(p); });
+    p.on('error', (err) => {
+      clearTimeout(timer);
+      try { p.destroy(); } catch (e) {}
+      reject(err);
+    });
+  });
+}
+
+function connectTo(p, targetId) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('连接超时')), 9000);
+    let c;
+    try { c = p.connect(targetId, { reliable: true }); }
+    catch (e) { clearTimeout(timer); reject(e); return; }
+
+    c.on('open', () => { clearTimeout(timer); resolve(c); });
+    c.on('error', (err) => { clearTimeout(timer); reject(err); });
+  });
+}
+
+function setupConnection(c) {
+  conn = c;
+  netConnected = true;
+
+  c.on('data', handleNetData);
+  c.on('close', onNetDisconnect);
+  c.on('error', onNetDisconnect);
+
+  // host 定时广播权威位置
+  if (netMode === 'host') {
+    if (syncTimer) clearInterval(syncTimer);
+    syncTimer = setInterval(() => {
+      if (!conn || !conn.open || state !== 'playing') return;
+      conn.send({
+        t: 'sync',
+        p0: { x: players[0].x, y: players[0].y },
+        p1: { x: players[1].x, y: players[1].y }
+      });
+    }, 1200);
+  }
+}
+
+function onNetDisconnect() {
+  netConnected = false;
+  if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  if (state === 'playing' || state === 'clear') {
+    showDisconnectNotice();
+  }
+  setNetBadge('已断开', true);
+}
+
+function cleanupNet() {
+  if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  try { if (conn) conn.close(); } catch (e) {}
+  try { if (peer) peer.destroy(); } catch (e) {}
+  conn = null; peer = null;
+  netConnected = false;
+  netMode = 'local';
+  netInput = { x: 0, y: 0 };
+  setNetBadge('');
+}
+
+function handleNetData(data) {
+  if (!data || typeof data !== 'object') return;
+
+  if (data.t === 'in') {
+    netInput = { x: data.x || 0, y: data.y || 0 };
+  } else if (data.t === 'sync') {
+    // 修正位置，避免长时间漂移
+    if (state === 'playing' && players.length === 2) {
+      const fix = (p, s) => {
+        if (!s) return;
+        const dx = s.x - p.x, dy = s.y - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 3) {
+          p.x = s.x; p.y = s.y;
+        }
+      };
+      if (netMode === 'client') {
+        fix(players[0], data.p0);
+        fix(players[1], data.p1);
+      }
+    }
+  } else if (data.t === 'level') {
+    // host 通知切换关卡
+    levelIndex = Math.max(0, Math.min(LEVELS.length - 1, data.i));
+    startLevel(levelIndex, true);
+  } else if (data.t === 'clear') {
+    if (state !== 'clear') {
+      progress.cleared[levelIndex] = true;
+      const nextUnlock = levelIndex + 2;
+      if (nextUnlock > progress.unlocked) {
+        progress.unlocked = Math.min(LEVELS.length, nextUnlock);
+      }
+      progress.current = Math.min(LEVELS.length - 1, levelIndex + 1);
+      saveProgress();
+      state = 'clear';
+      resetJoy(0); resetJoy(1);
+      setTimeout(showClear, 380);
+    }
+  } else if (data.t === 'restart') {
+    startLevel(levelIndex, true);
+  }
+}
+
+/* =========================================================
+   P2P 匹配逻辑
+   ========================================================= */
+let matchCancelled = false;
+
+async function quickMatch() {
+  if (typeof Peer === 'undefined') {
+    showError('联机库加载失败，请检查网络后刷新');
+    return;
+  }
+  matchCancelled = false;
+  cleanupNet();
+  netMode = 'local';
+
+  // 先确认是否已有连接
+  if (conn && conn.open) { startOnlineGame('host'); return; }
+
+  showMatchingUI('正在扫描匹配池…');
+
+  for (const pid of POOL_IDS) {
+    if (matchCancelled) { showMenu(); return; }
+
+    // 1) 尝试成为该池子的 host
+    try {
+      showMatchingUI('正在扫描匹配池… (' + pid.slice(-1).toUpperCase() + ')');
+      const p = await createPeer(pid);
+      peer = p;
+      netMode = 'host';
+      setNetBadge('等待对手…', false);
+
+      showWaitingUI(pid);
+
+      p.on('connection', (c) => {
+        if (conn) { try { c.close(); } catch (e) {} return; }
+        setupConnection(c);
+        startOnlineGame('host');
+      });
+
+      // 监听对方掉线
+      return;
+    } catch (err) {
+      if (err && err.type === 'unavailable-id') {
+        // 该池子已被占用，尝试加入
+        showMatchingUI('发现对手，正在连接…');
+        try {
+          const myPeer = await createPeer();
+          const c = await connectTo(myPeer, pid);
+          peer = myPeer;
+          netMode = 'client';
+          setupConnection(c);
+          startOnlineGame('client');
+          return;
+        } catch (e) {
+          // 加入失败，继续下一个池子
+          try { if (peer) peer.destroy(); } catch (er) {}
+          peer = null;
+          continue;
+        }
+      } else {
+        // 其他错误，继续尝试
+        continue;
+      }
+    }
+  }
+
+  if (!matchCancelled) {
+    showError('当前没有找到对手，请稍后再试，或创建房间让朋友加入');
+  }
+}
+
+async function createRoom() {
+  if (typeof Peer === 'undefined') {
+    showError('联机库加载失败，请检查网络后刷新');
+    return;
+  }
+  cleanupNet();
+  matchCancelled = false;
+
+  const code = randomCode(5);
+  const roomId = ROOM_PREFIX + code;
+
+  showMatchingUI('正在创建房间…');
+
+  try {
+    const p = await createPeer(roomId);
+    peer = p;
+    netMode = 'host';
+    setNetBadge('等待对手…', false);
+
+    showRoomUI(code);
+
+    p.on('connection', (c) => {
+      if (conn) { try { c.close(); } catch (e) {} return; }
+      setupConnection(c);
+      startOnlineGame('host');
+    });
+  } catch (err) {
+    if (err && err.type === 'unavailable-id') {
+      showError('房间号冲突，请重试');
+    } else {
+      showError('创建房间失败：' + (err && err.message || '未知错误'));
+    }
+  }
+}
+
+async function joinRoom(code) {
+  code = (code || '').trim().toUpperCase();
+  if (code.length < 4) { showError('请输入正确的房间码'); return; }
+  if (typeof Peer === 'undefined') {
+    showError('联机库加载失败，请检查网络后刷新');
+    return;
+  }
+  cleanupNet();
+  matchCancelled = false;
+
+  showMatchingUI('正在加入房间…');
+
+  try {
+    const p = await createPeer();
+    peer = p;
+    const c = await connectTo(p, ROOM_PREFIX + code);
+    netMode = 'client';
+    setupConnection(c);
+    startOnlineGame('client');
+  } catch (err) {
+    if (peer) { try { peer.destroy(); } catch (e) {} }
+    peer = null;
+    showError('加入失败：房间不存在、已满或网络不通');
+  }
+}
+
+function randomCode(len) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function startOnlineGame(role) {
+  netMode = role;
+  netInput = { x: 0, y: 0 };
+
+  if (role === 'host') {
+    setNetBadge('已连接 · 你是玩家 1', false);
+    // host 决定起始关卡
+    const idx = Math.min(LEVELS.length - 1, Math.max(0, progress.current || 0));
+    startLevel(idx, true);
+    // 通知对方
+    setTimeout(() => {
+      if (conn && conn.open) conn.send({ t: 'level', i: idx });
+    }, 60);
+  } else {
+    setNetBadge('已连接 · 你是玩家 2', false);
+    // client 等待 host 发送 level，先显示等待界面
+    state = 'waiting';
+    uiEl.classList.remove('hidden');
+    cardEl.innerHTML = `
+      <div class="bigbadge">🔗</div>
+      <h2>已连接</h2>
+      <p class="sub">等待房主开始游戏…</p>
+      <div class="status-box"><span class="spinner"></span>准备中</div>
+      <div class="actions">
+        <button class="btn ghost" id="btnCancelWait">断开连接</button>
+      </div>
+    `;
+    document.getElementById('btnCancelWait').addEventListener('click', () => {
+      cleanupNet();
+      showMenu();
+    });
+  }
+}
+
+/* =========================================================
+   虚拟摇杆
+   ========================================================= */
+const JOY_R = 62;
+const JOY_DEAD = 9;
+const JOY_KNOB = 25;
+
+const joysticks = [
+  { active: false, pid: null, cx: 0, cy: 0, hx: 0, hy: 0, x: 0, y: 0 },
+  { active: false, pid: null, cx: 0, cy: 0, hx: 0, hy: 0, x: 0, y: 0 },
+];
+
+function resetJoy(i) {
+  const j = joysticks[i];
+  j.active = false; j.pid = null;
+  j.x = 0; j.y = 0;
+  if (players && players[i]) players[i].joy = null;
+}
+
+function toGameCoords(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return { x: 0, y: 0 };
+  return {
+    x: (clientX - r.left) / r.width * W,
+    y: (clientY - r.top) / r.height * H
+  };
+}
+
+/** 根据当前模式决定这次触摸控制哪位玩家 */
+function joyIndexForTouch(gx) {
+  if (netMode === 'host') return 0;
+  if (netMode === 'client') return 1;
+  return gx < W / 2 ? 0 : 1;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (state !== 'playing') return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  e.preventDefault();
+
+  const g = toGameCoords(e.clientX, e.clientY);
+  const i = joyIndexForTouch(g.x);
+  const j = joysticks[i];
+  if (j.active) return;
+
+  j.active = true;
+  j.pid = e.pointerId;
+  j.cx = g.x; j.cy = g.y;
+  j.hx = g.x; j.hy = g.y;
+  j.x = 0; j.y = 0;
+
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+}, { passive: false });
+
+window.addEventListener('pointermove', e => {
+  const g = toGameCoords(e.clientX, e.clientY);
+  for (let i = 0; i < 2; i++) {
+    const j = joysticks[i];
+    if (!j.active || j.pid !== e.pointerId) continue;
+
+    let dx = g.x - j.cx, dy = g.y - j.cy;
+    const dist = Math.hypot(dx, dy);
+    const ux = dist > 0.0001 ? dx / dist : 0;
+    const uy = dist > 0.0001 ? dy / dist : 0;
+
+    const clamped = Math.min(dist, JOY_R);
+    j.hx = j.cx + ux * clamped;
+    j.hy = j.cy + uy * clamped;
+
+    if (dist < JOY_DEAD) {
+      j.x = 0; j.y = 0;
+    } else {
+      const k = Math.min(1, (dist - JOY_DEAD) / (JOY_R - JOY_DEAD));
+      j.x = ux * k;
+      j.y = uy * k;
+    }
+    if (players && players[i]) players[i].joy = { x: j.x, y: j.y };
+  }
+}, { passive: false });
+
+function onPointerEnd(e) {
+  for (let i = 0; i < 2; i++) {
+    const j = joysticks[i];
+    if (j.active && j.pid === e.pointerId) resetJoy(i);
+  }
+}
+window.addEventListener('pointerup', onPointerEnd);
+window.addEventListener('pointercancel', onPointerEnd);
+window.addEventListener('lostpointercapture', onPointerEnd);
+
+/* =========================================================
+   工具函数
+   ========================================================= */
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+
+function hexToRgba(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function circleRect(cx, cy, r, rect) {
+  const nx = clamp(cx, rect.x, rect.x + rect.w);
+  const ny = clamp(cy, rect.y, rect.y + rect.h);
+  const dx = cx - nx, dy = cy - ny;
+  return dx * dx + dy * dy < r * r - 0.01;
+}
+function pointInRect(px, py, rect) {
+  return px > rect.x && px < rect.x + rect.w && py > rect.y && py < rect.y + rect.h;
+}
+function roundRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x,     y + h, r);
+  ctx.arcTo(x,     y + h, x,     y,     r);
+  ctx.arcTo(x,     y,     x + w, y,     r);
+  ctx.closePath();
+}
+
+/* =========================================================
+   关卡逻辑
+   ========================================================= */
+function currentLevel() { return LEVELS[levelIndex]; }
+
+function isDoorOpen(door) {
+  const L = currentLevel();
+  for (const b of L.buttons) {
+    if (b.id === door.id && b.pressed) return true;
+  }
+  return false;
+}
+
+function doorSolid(door) {
+  if (isDoorOpen(door)) return false;
+  for (const p of players) {
+    if (circleRect(p.x, p.y, p.r, door)) return false;
+  }
+  return true;
+}
+
+function getSolids() {
+  const L = currentLevel();
+  const list = L.walls.slice();
+  for (const d of L.doors) if (doorSolid(d)) list.push(d);
+  return list;
+}
+
+function startLevel(i, silent) {
+  levelIndex = clamp(i, 0, LEVELS.length - 1);
+  const L = LEVELS[levelIndex];
+
+  resetJoy(0); resetJoy(1);
+
+  players = [
+    { x: L.p1.x, y: L.p1.y, r: R, vx: 0, vy: 0, joy: null,
+      color: '#3fe0ff', light: '#d8faff', keyMap: KEYMAP_P1, tag: '1' },
+    { x: L.p2.x, y: L.p2.y, r: R, vx: 0, vy: 0, joy: null,
+      color: '#ff7ad9', light: '#ffe2f6', keyMap: KEYMAP_P2, tag: '2' },
+  ];
+
+  for (const b of L.buttons) b.pressed = false;
+
+  state = 'playing';
+  uiEl.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+
+  if (!silent) {
+    progress.current = levelIndex;
+    saveProgress();
+  }
+}
+
+/* =========================================================
+   物理与更新
+   ========================================================= */
+function getInputVec(i) {
+  const p = players[i];
+  let ax = 0, ay = 0;
+  const k = p.keyMap;
+  if (keys[k.left])  ax -= 1;
+  if (keys[k.right]) ax += 1;
+  if (keys[k.up])    ay -= 1;
+  if (keys[k.down])  ay += 1;
+  if (p.joy && (p.joy.x !== 0 || p.joy.y !== 0)) {
+    ax = p.joy.x;
+    ay = p.joy.y;
+  }
+  return { x: ax, y: ay };
+}
+
+function applyInputVec(p, vec, dt) {
+  let ax = vec.x, ay = vec.y;
+  if (ax !== 0 || ay !== 0) {
+    const len = Math.hypot(ax, ay);
+    if (len > 1) { ax /= len; ay /= len; }
+    p.vx += ax * ACCEL * dt;
+    p.vy += ay * ACCEL * dt;
+  }
+  const d = Math.pow(DAMP, dt * 60);
+  p.vx *= d; p.vy *= d;
+  const sp = Math.hypot(p.vx, p.vy);
+  if (sp > MAXSPEED) { p.vx *= MAXSPEED / sp; p.vy *= MAXSPEED / sp; }
+  if (Math.abs(p.vx) < 1.2) p.vx = 0;
+  if (Math.abs(p.vy) < 1.2) p.vy = 0;
+}
+
+function moveEntity(p, dt, solids) {
+  if (p.vx !== 0) {
+    const nx = p.x + p.vx * dt;
+    let hit = false;
+    for (const s of solids) {
+      if (circleRect(nx, p.y, p.r, s)) { hit = true; break; }
+    }
+    if (hit) p.vx = 0; else p.x = nx;
+  }
+  if (p.vy !== 0) {
+    const ny = p.y + p.vy * dt;
+    let hit = false;
+    for (const s of solids) {
+      if (circleRect(p.x, ny, p.r, s)) { hit = true; break; }
+    }
+    if (hit) p.vy = 0; else p.y = ny;
+  }
+  p.x = clamp(p.x, p.r, W - p.r);
+  p.y = clamp(p.y, p.r, H - p.r);
+}
+
+function updateButtons() {
+  const L = currentLevel();
+  for (const b of L.buttons) {
+    let pressed = false;
+    for (const p of players) {
+      if (circleRect(p.x, p.y, p.r * 0.9, b)) { pressed = true; break; }
+    }
+    b.pressed = pressed;
+  }
+}
+
+function update(dt) {
+  const solids = getSolids();
+
+  // 根据模式分配输入
+  if (netMode === 'host') {
+    applyInputVec(players[0], getInputVec(0), dt);
+    applyInputVec(players[1], netInput, dt);
+  } else if (netMode === 'client') {
+    applyInputVec(players[0], netInput, dt);
+    applyInputVec(players[1], getInputVec(1), dt);
+  } else {
+    applyInputVec(players[0], getInputVec(0), dt);
+    applyInputVec(players[1], getInputVec(1), dt);
+  }
+
+  for (const p of players) moveEntity(p, dt, solids);
+  updateButtons();
+
+  // 网络发送输入（每 3 帧一次，降低带宽）
+  netFrame++;
+  if (netMode === 'host' && conn && conn.open && netFrame % 3 === 0) {
+    const v = getInputVec(0);
+    conn.send({ t: 'in', x: v.x, y: v.y });
+  } else if (netMode === 'client' && conn && conn.open && netFrame % 3 === 0) {
+    const v = getInputVec(1);
+    conn.send({ t: 'in', x: v.x, y: v.y });
+  }
+
+  // 通关判定：host 权威；client 等 host 通知
+  const L = currentLevel();
+  let all = players.length === 2;
+  for (const p of players) {
+    if (!pointInRect(p.x, p.y, L.exit)) { all = false; break; }
+  }
+
+  if (all) {
+    if (netMode === 'client') {
+      // client 本地检测到，但以 host 消息为准，这里不处理
+    } else {
+      onLevelClear();
+    }
+  }
+}
+
+function onLevelClear() {
+  if (state === 'clear') return;
+  state = 'clear';
+  resetJoy(0); resetJoy(1);
+
+  progress.cleared[levelIndex] = true;
+  const nextUnlock = levelIndex + 2;
+  if (nextUnlock > progress.unlocked) {
+    progress.unlocked = Math.min(LEVELS.length, nextUnlock);
+  }
+  progress.current = Math.min(LEVELS.length - 1, levelIndex + 1);
+  saveProgress();
+
+  if (netMode === 'host' && conn && conn.open) {
+    conn.send({ t: 'clear' });
+  }
+
+  setTimeout(showClear, 400);
+}
+
+/* =========================================================
+   渲染
+   ========================================================= */
+function drawWall(r) {
+  ctx.fillStyle = '#1a2440';
+  ctx.strokeStyle = '#2e4270';
+  ctx.lineWidth = 2;
+  roundRect(r.x, r.y, r.w, r.h, 6);
+  ctx.fill(); ctx.stroke();
+}
+
+function drawDoor(d) {
+  const open = isDoorOpen(d);
+  if (open) {
+    ctx.save();
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = 'rgba(120,200,255,.32)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(d.x + 1.5, d.y + 1.5, d.w - 3, d.h - 3);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(63,224,255,.05)';
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+  } else {
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,93,143,.55)';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#3b1f38';
+    ctx.strokeStyle = '#ff5d8f';
+    ctx.lineWidth = 2;
+    roundRect(d.x, d.y, d.w, d.h, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    roundRect(d.x, d.y, d.w, d.h, 6);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,93,143,.22)';
+    ctx.lineWidth = 4;
+    for (let i = -d.h; i < d.w + d.h; i += 14) {
+      ctx.beginPath();
+      ctx.moveTo(d.x + i, d.y);
+      ctx.lineTo(d.x + i + d.h, d.y + d.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawButton(b) {
+  const p = b.pressed;
+  ctx.save();
+  if (p) { ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 26; }
+  ctx.fillStyle = p ? '#ffd166' : '#232e4a';
+  ctx.strokeStyle = p ? '#fff6cf' : '#3d4d78';
+  ctx.lineWidth = 2.5;
+  roundRect(b.x, b.y, b.w, b.h, 12);
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.26, 0, Math.PI * 2);
+  ctx.strokeStyle = p ? 'rgba(120,70,0,.5)' : 'rgba(120,160,230,.35)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (p) {
+    ctx.beginPath();
+    ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.14, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(120,70,0,.55)';
+    ctx.fill();
+  }
+}
+
+function drawExit(r) {
+  const t = performance.now() / 1000;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+  const bothIn = players.length === 2 && players.every(p => pointInRect(p.x, p.y, r));
+
+  ctx.save();
+  ctx.shadowColor = bothIn ? '#7dffb0' : '#4ade80';
+  ctx.shadowBlur = 14 + pulse * 18;
+  ctx.strokeStyle = bothIn
+    ? `rgba(150,255,190,${0.85 + 0.15 * pulse})`
+    : `rgba(74,222,128,${0.55 + 0.35 * pulse})`;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 8]);
+  ctx.lineDashOffset = -t * 18;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.restore();
+
+  ctx.fillStyle = bothIn ? 'rgba(125,255,176,.18)' : 'rgba(74,222,128,.08)';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+
+  ctx.fillStyle = bothIn ? 'rgba(180,255,210,.95)' : 'rgba(74,222,128,.75)';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('出 口', r.x + r.w / 2, r.y + r.h / 2);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawPlayer(p) {
+  ctx.save();
+  ctx.shadowColor = p.color;
+  ctx.shadowBlur = 20;
+  const g = ctx.createRadialGradient(
+    p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.15,
+    p.x, p.y, p.r
+  );
+  g.addColorStop(0, p.light);
+  g.addColorStop(1, p.color);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(p.x - p.r * 0.32, p.y - p.r * 0.32, p.r * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.65)';
+  ctx.fill();
+
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(6,16,26,.85)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(p.tag, p.x, p.y + 0.5);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawJoysticks() {
+  if (state !== 'playing') return;
+  for (let i = 0; i < 2; i++) {
+    const j = joysticks[i];
+    if (!j.active) continue;
+    const baseCol = i === 0 ? '#3fe0ff' : '#ff7ad9';
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(j.cx, j.cy, JOY_R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.045)';
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(baseCol, 0.38);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba(baseCol, 0.16);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(j.cx - JOY_R * 0.5, j.cy);
+    ctx.lineTo(j.cx + JOY_R * 0.5, j.cy);
+    ctx.moveTo(j.cx, j.cy - JOY_R * 0.5);
+    ctx.lineTo(j.cx, j.cy + JOY_R * 0.5);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(j.hx, j.hy, JOY_KNOB, 0, Math.PI * 2);
+    ctx.fillStyle = hexToRgba(baseCol, 0.42);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function draw() {
+  const bg = ctx.createRadialGradient(W / 2, H * 0.4, 60, W / 2, H * 0.5, W * 0.75);
+  bg.addColorStop(0, '#111c33');
+  bg.addColorStop(1, '#06090f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(70,110,180,.08)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  if (state === 'menu' || state === 'waiting' || players.length === 0) return;
+
+  const L = currentLevel();
+
+  drawExit(L.exit);
+  for (const w of L.walls) drawWall(w);
+  for (const d of L.doors) drawDoor(d);
+  for (const b of L.buttons) drawButton(b);
+  for (const p of players) drawPlayer(p);
+
+  drawJoysticks();
+
+  ctx.fillStyle = 'rgba(150,180,230,.55)';
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(L.name, 18, 26);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(150,180,230,.35)';
+  ctx.font = '12px system-ui, sans-serif';
+  let hint = 'R 重来  ·  ESC 菜单';
+  if (netMode === 'host') hint = '你是玩家 1  ·  ' + hint;
+  else if (netMode === 'client') hint = '你是玩家 2  ·  ' + hint;
+  ctx.fillText(hint, W - 18, 26);
+  ctx.textAlign = 'left';
+}
+
+/* =========================================================
+   主循环
+   ========================================================= */
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (state === 'playing') update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* =========================================================
+   UI 界面
+   ========================================================= */
+let rotateDismissed = false;
+
+function updateRotateTip() {
+  const portrait = window.innerHeight > window.innerWidth;
+  const show = isTouch && portrait && !rotateDismissed;
+  rotateTipEl.classList.toggle('hidden', !show);
+}
+
+document.getElementById('rotateContinue').addEventListener('click', () => {
+  rotateDismissed = true;
+  updateRotateTip();
+});
+
+document.getElementById('hudMenu').addEventListener('click', showMenu);
+document.getElementById('hudReset').addEventListener('click', () => {
+  if (state === 'playing') {
+    startLevel(levelIndex, true);
+    if (netMode === 'host' && conn && conn.open) conn.send({ t: 'restart' });
+  }
+});
+
+function showMatchingUI(text) {
+  uiEl.classList.remove('hidden');
+  hudEl.classList.add('hidden');
+  cardEl.innerHTML = `
+    <div class="bigbadge">🛰️</div>
+    <h2>在线匹配</h2>
+    <div class="status-box"><span class="spinner"></span>${text}</div>
+    <p class="sub online-hint">
+      正在 P2P 网络中寻找另一位玩家，<br>请保持页面开启。
+    </p>
+    <div class="actions">
+      <button class="btn ghost" id="btnCancelMatch">取消</button>
+    </div>
+  `;
+  document.getElementById('btnCancelMatch').addEventListener('click', () => {
+    matchCancelled = true;
+    cleanupNet();
+    showMenu();
+  });
+}
+
+function showWaitingUI(pid) {
+  uiEl.classList.remove('hidden');
+  cardEl.innerHTML = `
+    <div class="bigbadge">⏳</div>
+    <h2>等待对手加入</h2>
+    <div class="status-box"><span class="spinner"></span>已进入匹配池，等待另一位玩家…</div>
+    <p class="sub online-hint">
+      匹配池：${pid}<br>
+      保持页面开启，有玩家匹配时会自动连接。
+    </p>
+    <div class="actions">
+      <button class="btn ghost" id="btnCancelMatch">取消</button>
+    </div>
+  `;
+  document.getElementById('btnCancelMatch').addEventListener('click', () => {
+    matchCancelled = true;
+    cleanupNet();
+    showMenu();
+  });
+}
+
+function showRoomUI(code) {
+  uiEl.classList.remove('hidden');
+  cardEl.innerHTML = `
+    <h2>创建房间</h2>
+    <p class="sub">把房间码发给朋友，让对方输入即可加入：</p>
+    <div class="roomcode" id="roomCode">${code}</div>
+    <div class="status-box"><span class="spinner"></span>等待对手加入…</div>
+    <div class="actions">
+      <button class="btn primary" id="btnCopyCode">复制房间码</button>
+      <button class="btn ghost" id="btnCancelRoom">取消</button>
+    </div>
+  `;
+  document.getElementById('btnCopyCode').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      const b = document.getElementById('btnCopyCode');
+      b.textContent = '已复制 ✓';
+      setTimeout(() => { b.textContent = '复制房间码'; }, 1500);
+    } catch (e) {
+      alert('房间码：' + code);
+    }
+  });
+  document.getElementById('btnCancelRoom').addEventListener('click', () => {
+    matchCancelled = true;
+    cleanupNet();
+    showMenu();
+  });
+}
+
+function showError(msg) {
+  uiEl.classList.remove('hidden');
+  cardEl.innerHTML = `
+    <div class="bigbadge">⚠️</div>
+    <h2>出了点问题</h2>
+    <p class="sub">${msg}</p>
+    <div class="actions">
+      <button class="btn primary" id="btnBackMenu">返回菜单</button>
+    </div>
+  `;
+  document.getElementById('btnBackMenu').addEventListener('click', showMenu);
+}
+
+function showDisconnectNotice() {
+  uiEl.classList.remove('hidden');
+  hudEl.classList.add('hidden');
+  cardEl.innerHTML = `
+    <div class="bigbadge">🔌</div>
+    <h2>对方已断开</h2>
+    <p class="sub">连接中断了，可以重新匹配或返回菜单。</p>
+    <div class="actions">
+      <button class="btn primary" id="btnReconnect">重新匹配</button>
+      <button class="btn ghost" id="btnBackMenu">返回菜单</button>
+    </div>
+  `;
+  document.getElementById('btnReconnect').addEventListener('click', () => {
+    cleanupNet();
+    quickMatch();
+  });
+  document.getElementById('btnBackMenu').addEventListener('click', () => {
+    cleanupNet();
+    showMenu();
+  });
+}
+
+function showMenu() {
+  state = 'menu';
+  resetJoy(0); resetJoy(1);
+  hudEl.classList.add('hidden');
+  cleanupNet();
+  uiEl.classList.remove('hidden');
+
+  const hasProgress = progress.unlocked > 1 || (progress.cleared || []).some(Boolean);
+
+  let gridHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const unlocked = i < progress.unlocked;
+    const cleared = progress.cleared[i];
+    gridHTML += `
+      <button class="lvbtn ${unlocked ? '' : 'locked'}" data-i="${i}" ${unlocked ? '' : 'disabled'}>
+        ${cleared ? '<span class="tick">✔</span>' : ''}
+        <span class="num">${i + 1}</span>
+        <span class="nm">${lv.short}</span>
+      </button>`;
+  });
+
+  const touchHint = isTouch ? `
+    <div class="keyrow"><span class="dot p1"></span>左半屏 = 玩家 1</div>
+    <div class="keyrow"><span class="dot p2"></span>右半屏 = 玩家 2</div>
+  ` : '';
+
+  cardEl.innerHTML = `
+    <h1>🔮 双人弹珠</h1>
+    <p class="sub">两颗弹珠，一座迷宫。<br>只有互相踩住机关，才能一起走到出口。</p>
+
+    <div class="keys">
+      <div class="keyrow"><span class="dot p1"></span>玩家 1：<b>W A S D</b></div>
+      <div class="keyrow"><span class="dot p2"></span>玩家 2：<b>↑ ↓ ← →</b></div>
+      ${touchHint}
+    </div>
+
+    <div class="actions" style="margin-top:0">
+      <button class="btn online" id="btnQuickMatch">🌐 在线匹配</button>
+      <button class="btn ghost" id="btnCreateRoom">创建房间</button>
+      <button class="btn ghost" id="btnJoinRoom">加入房间</button>
+    </div>
+    <p class="sub online-hint">
+      在线匹配会通过 P2P 自动寻找一位玩家，匹配成功后<br>
+      房主控制玩家 1，加入者控制玩家 2。无需注册，点开即玩。
+    </p>
+
+    <div class="grid">${gridHTML}</div>
+    ${hasProgress ? `<div class="stat">本地进度已保存 · 已解锁 ${progress.unlocked} / ${LEVELS.length} 关</div>` : ''}
+    <div class="actions">
+      <button class="btn primary" id="btnContinue">
+        ${hasProgress ? '继续本地双人' : '本地双人（同屏）'}
+      </button>
+      ${hasProgress ? '<button class="btn ghost" id="btnReset">清除存档</button>' : ''}
+    </div>
+  `;
+
+  document.getElementById('btnQuickMatch').addEventListener('click', quickMatch);
+  document.getElementById('btnCreateRoom').addEventListener('click', createRoom);
+  document.getElementById('btnJoinRoom').addEventListener('click', () => {
+    showJoinUI();
+  });
+
+  cardEl.querySelectorAll('.lvbtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      startLevel(parseInt(btn.dataset.i, 10));
+    });
+  });
+
+  const cont = document.getElementById('btnContinue');
+  if (cont) {
+    cont.addEventListener('click', () => {
+      const idx = Math.min(
+        LEVELS.length - 1,
+        Math.max(0, progress.current !== undefined ? progress.current : progress.unlocked - 1)
+      );
+      startLevel(idx);
+    });
+  }
+
+  const rst = document.getElementById('btnReset');
+  if (rst) {
+    rst.addEventListener('click', () => {
+      if (confirm('确定要清除所有本地通关进度吗？')) {
+        progress = { unlocked: 1, cleared: [], current: 0 };
+        saveProgress();
+        showMenu();
+      }
+    });
+  }
+}
+
+function showJoinUI() {
+  uiEl.classList.remove('hidden');
+  cardEl.innerHTML = `
+    <h2>加入房间</h2>
+    <p class="sub">输入朋友发来的 5 位房间码：</p>
+    <input class="code-input" id="codeInput" maxlength="5" placeholder="ABC12" autocomplete="off" spellcheck="false">
+    <div class="actions">
+      <button class="btn primary" id="btnJoinGo">加入</button>
+      <button class="btn ghost" id="btnJoinBack">返回</button>
+    </div>
+  `;
+  const input = document.getElementById('codeInput');
+  input.focus();
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('btnJoinGo').click();
+  });
+  document.getElementById('btnJoinGo').addEventListener('click', () => {
+    joinRoom(input.value);
+  });
+  document.getElementById('btnJoinBack').addEventListener('click', showMenu);
+}
+
+function showClear() {
+  state = 'clear';
+  resetJoy(0); resetJoy(1);
+  hudEl.classList.add('hidden');
+  uiEl.classList.remove('hidden');
+
+  const L = currentLevel();
+  const isLast = levelIndex >= LEVELS.length - 1;
+  const online = (netMode === 'host' || netMode === 'client');
+
+  cardEl.innerHTML = `
+    <div class="bigbadge">${isLast ? '🏆' : '✨'}</div>
+    <h2>${isLast ? '全部通关！' : L.name + ' 通关！'}</h2>
+    <p class="sub">
+      ${isLast
+        ? '你们配合得天衣无缝，所有关卡都完成啦！'
+        : '默契十足！继续下一关吧～'}
+    </p>
+    <div class="actions">
+      ${isLast
+        ? '<button class="btn primary" id="btnBack">返回菜单</button>'
+        : `<button class="btn primary" id="btnNext">下一关 →</button>
+           <button class="btn ghost" id="btnReplay">重玩本关</button>`}
+      ${online
+        ? '<button class="btn ghost" id="btnLeaveOnline">断开联机</button>'
+        : '<button class="btn ghost" id="btnMenu">返回菜单</button>'}
+    </div>
+  `;
+
+  const next = document.getElementById('btnNext');
+  if (next) next.addEventListener('click', () => {
+    levelIndex++;
+    if (netMode === 'host' && conn && conn.open) {
+      conn.send({ t: 'level', i: levelIndex });
+    }
+    startLevel(levelIndex, true);
+  });
+
+  const replay = document.getElementById('btnReplay');
+  if (replay) replay.addEventListener('click', () => {
+    startLevel(levelIndex, true);
+    if (netMode === 'host' && conn && conn.open) conn.send({ t: 'restart' });
+  });
+
+  const back = document.getElementById('btnBack');
+  if (back) back.addEventListener('click', () => {
+    cleanupNet();
+    showMenu();
+  });
+
+  const leave = document.getElementById('btnLeaveOnline');
+  if (leave) leave.addEventListener('click', () => {
+    cleanupNet();
+    showMenu();
+  });
+
+  const menu = document.getElementById('btnMenu');
+  if (menu) menu.addEventListener('click', showMenu);
+}
+
+/* =========================================================
+   启动
+   ========================================================= */
+loadProgress();
+resize();
+showMenu();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
